@@ -1,0 +1,300 @@
+{
+	"contentrating" : "Everyone",
+	"description" : "Scena cyberpunk animata: neon, pioggia, orologio e colonna sonora.",
+	"file" : "index.html",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"accentcolor" : 
+			{
+				"index" : 9,
+				"order" : 109,
+				"text" : "Colore neon / HUD",
+				"type" : "color",
+				"value" : "1 0.18 0.53"
+			},
+			"beacons" : 
+			{
+				"index" : 8,
+				"order" : 108,
+				"text" : "Luci rosse dei palazzi",
+				"type" : "bool",
+				"value" : true
+			},
+			"clockposition" : 
+			{
+				"condition" : "showclock.value",
+				"index" : 14,
+				"options" : 
+				[
+					{
+						"label" : "In basso a sinistra",
+						"value" : "bl"
+					},
+					{
+						"label" : "In alto a sinistra",
+						"value" : "tl"
+					},
+					{
+						"label" : "In alto a destra",
+						"value" : "tr"
+					},
+					{
+						"label" : "In basso a destra",
+						"value" : "br"
+					}
+				],
+				"order" : 114,
+				"text" : "Posizione orologio",
+				"type" : "combo",
+				"value" : "bl"
+			},
+			"customtext" : 
+			{
+				"index" : 24,
+				"order" : 124,
+				"text" : "Testo in basso a destra (facoltativo)",
+				"type" : "textinput",
+				"value" : ""
+			},
+			"flicker" : 
+			{
+				"index" : 7,
+				"order" : 107,
+				"text" : "Neon che sfarfallano",
+				"type" : "bool",
+				"value" : true
+			},
+			"format24" : 
+			{
+				"condition" : "showclock.value",
+				"index" : 15,
+				"order" : 115,
+				"text" : "Formato 24 ore",
+				"type" : "bool",
+				"value" : true
+			},
+			"lightning" : 
+			{
+				"index" : 5,
+				"order" : 105,
+				"text" : "Lampi",
+				"type" : "bool",
+				"value" : false
+			},
+			"logofile" : 
+			{
+				"condition" : "showlogo.value",
+				"fileType" : "image",
+				"index" : 26,
+				"order" : 126,
+				"text" : "Immagine del logo (PNG trasparente)",
+				"type" : "file",
+				"value" : ""
+			},
+			"music" : 
+			{
+				"index" : 19,
+				"order" : 119,
+				"text" : "Colonna sonora",
+				"type" : "bool",
+				"value" : true
+			},
+			"musicfile" : 
+			{
+				"condition" : "music.value",
+				"index" : 22,
+				"order" : 122,
+				"text" : "File audio (altrimenti music.mp3 nella cartella)",
+				"type" : "file",
+				"value" : ""
+			},
+			"musicpause" : 
+			{
+				"condition" : "music.value",
+				"index" : 21,
+				"order" : 121,
+				"text" : "Pausa quando ascolto altro (Spotify, YouTube…)",
+				"type" : "bool",
+				"value" : true
+			},
+			"musicvolume" : 
+			{
+				"condition" : "music.value",
+				"index" : 20,
+				"max" : 100,
+				"min" : 0,
+				"order" : 120,
+				"text" : "Volume musica",
+				"type" : "slider",
+				"value" : 40
+			},
+			"musicwhenpaused" : 
+			{
+				"condition" : "music.value",
+				"index" : 23,
+				"order" : 123,
+				"text" : "Musica anche quando il wallpaper è in pausa",
+				"type" : "bool",
+				"value" : true
+			},
+			"neonintensity" : 
+			{
+				"index" : 6,
+				"max" : 100,
+				"min" : 0,
+				"order" : 106,
+				"text" : "Intensità neon",
+				"type" : "slider",
+				"value" : 70
+			},
+			"parallax" : 
+			{
+				"index" : 10,
+				"order" : 110,
+				"text" : "Parallasse col mouse",
+				"type" : "bool",
+				"value" : true
+			},
+			"quality" : 
+			{
+				"index" : 12,
+				"options" : 
+				[
+					{
+						"label" : "Bassa (PC lenti)",
+						"value" : "low"
+					},
+					{
+						"label" : "Normale",
+						"value" : "normal"
+					},
+					{
+						"label" : "Alta (schermi 4K/HiDPI)",
+						"value" : "high"
+					}
+				],
+				"order" : 112,
+				"text" : "Qualità grafica",
+				"type" : "combo",
+				"value" : "normal"
+			},
+			"rain" : 
+			{
+				"index" : 0,
+				"order" : 100,
+				"text" : "Pioggia",
+				"type" : "bool",
+				"value" : true
+			},
+			"rainangle" : 
+			{
+				"condition" : "rain.value",
+				"index" : 3,
+				"max" : 30,
+				"min" : -30,
+				"order" : 103,
+				"text" : "Inclinazione (vento)",
+				"type" : "slider",
+				"value" : 12
+			},
+			"raindensity" : 
+			{
+				"condition" : "rain.value",
+				"index" : 1,
+				"max" : 100,
+				"min" : 5,
+				"order" : 101,
+				"text" : "Densità pioggia",
+				"type" : "slider",
+				"value" : 55
+			},
+			"rainspeed" : 
+			{
+				"condition" : "rain.value",
+				"index" : 2,
+				"max" : 100,
+				"min" : 10,
+				"order" : 102,
+				"text" : "Velocità pioggia",
+				"type" : "slider",
+				"value" : 55
+			},
+			"scanlines" : 
+			{
+				"index" : 11,
+				"order" : 111,
+				"text" : "Scanline",
+				"type" : "bool",
+				"value" : true
+			},
+			"schemecolor" : 
+			{
+				"order" : 0,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0 0 0"
+			},
+			"showclock" : 
+			{
+				"index" : 13,
+				"order" : 113,
+				"text" : "Orologio",
+				"type" : "bool",
+				"value" : true
+			},
+			"showdate" : 
+			{
+				"condition" : "showclock.value",
+				"index" : 17,
+				"order" : 117,
+				"text" : "Data",
+				"type" : "bool",
+				"value" : true
+			},
+			"showlogo" : 
+			{
+				"index" : 25,
+				"order" : 125,
+				"text" : "Logo in basso a destra",
+				"type" : "bool",
+				"value" : true
+			},
+			"showseconds" : 
+			{
+				"condition" : "showclock.value",
+				"index" : 16,
+				"order" : 116,
+				"text" : "Secondi",
+				"type" : "bool",
+				"value" : true
+			},
+			"splashes" : 
+			{
+				"condition" : "rain.value",
+				"index" : 4,
+				"order" : 104,
+				"text" : "Schizzi a terra",
+				"type" : "bool",
+				"value" : true
+			},
+			"tagtext" : 
+			{
+				"condition" : "showclock.value",
+				"index" : 18,
+				"order" : 118,
+				"text" : "Testo sopra l'ora",
+				"type" : "textinput",
+				"value" : "SYS://ONLINE"
+			}
+		}
+	},
+	"preview" : "preview.gif",
+	"ratingsex" : "none",
+	"ratingviolence" : "none",
+	"tags" : [ "Anime" ],
+	"title" : "Neon Rain - Talia",
+	"type" : "web",
+	"version" : 0
+}

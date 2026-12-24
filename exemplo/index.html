@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Rain</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{ --accent: 255, 46, 136; --accent2: 64, 230, 255; }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#07060c;cursor:default}
+
+  /* tutta la scena viene disegnata in un solo canvas */
+  #scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse 75% 75% at 50% 45%, transparent 55%, rgba(0,0,0,.55))}
+  #scan{position:fixed;inset:0;pointer-events:none;opacity:.07;
+    background:repeating-linear-gradient(0deg, rgba(255,255,255,.5) 0 1px, transparent 1px 3px)}
+
+  /* ---------- HUD orologio ---------- */
+  #hud{position:fixed;color:#fff;font-family:'Rajdhani','Segoe UI',sans-serif;pointer-events:none;
+    text-transform:uppercase;line-height:1;z-index:10}
+  #hud.bl{left:4vw;bottom:8vh} #hud.tl{left:4vw;top:7vh}
+  #hud.tr{right:4vw;top:7vh;text-align:right} #hud.br{right:4vw;bottom:8vh;text-align:right}
+  #tag{font-family:'Share Tech Mono',monospace;font-size:clamp(10px,.85vw,16px);letter-spacing:.35em;
+    color:rgba(var(--accent2),.9);margin-bottom:.8em;text-shadow:0 0 8px rgba(var(--accent2),.7)}
+  #tag::before{content:'';display:inline-block;width:.6em;height:.6em;margin-right:.7em;vertical-align:middle;
+    background:rgba(var(--accent),1);box-shadow:0 0 8px rgba(var(--accent),1);animation:blink 1.2s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  #time{font-weight:700;font-size:clamp(48px,7.5vw,150px);letter-spacing:.04em;position:relative;
+    text-shadow:0 0 18px rgba(var(--accent),.85), 0 0 50px rgba(var(--accent),.45);}
+  #time .sec{font-size:.38em;margin-left:.15em;color:rgba(var(--accent),1);text-shadow:0 0 12px rgba(var(--accent),.9)}
+  #time.glitch{text-shadow:-3px 0 rgba(var(--accent2),.9), 3px 0 rgba(var(--accent),.9), 0 0 30px rgba(var(--accent),.6)}
+  #line{height:2px;margin-top:.55em;width:min(26vw,460px);
+    background:linear-gradient(90deg, rgba(var(--accent),1), rgba(var(--accent),0));box-shadow:0 0 10px rgba(var(--accent),.9)}
+  #hud.tr #line,#hud.br #line{margin-left:auto;background:linear-gradient(270deg, rgba(var(--accent),1), rgba(var(--accent),0))}
+  #date{font-weight:500;font-size:clamp(14px,1.45vw,28px);letter-spacing:.32em;margin-top:.7em;color:rgba(255,255,255,.82)}
+
+  #brand{position:fixed;right:3.5vw;bottom:7vh;text-align:right;pointer-events:none;z-index:10}
+  #brand.left{right:auto;left:3.5vw;text-align:left}
+  #logo{display:block;margin-left:auto;max-width:min(20vw,380px);max-height:14vh;object-fit:contain;
+    filter:drop-shadow(0 0 14px rgba(var(--accent),.45))}
+  #brand.left #logo{margin-left:0}
+  #custom{font-family:'Rajdhani','Segoe UI',sans-serif;font-weight:700;text-transform:uppercase;
+    font-size:clamp(14px,1.6vw,30px);letter-spacing:.45em;margin-top:.5em;margin-right:-.45em;color:#fff;
+    text-shadow:0 0 10px rgba(var(--accent),.9), 0 0 28px rgba(var(--accent),.5)}
+  #brand.left #custom{margin-right:0}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+<div id="scan"></div>
+<audio id="music" loop preload="auto"></audio>
+
+<div id="hud" class="bl">
+  <div id="tag">SYS://ONLINE</div>
+  <div id="time">00:00<span class="sec">00</span></div>
+  <div id="line"></div>
+  <div id="date"></div>
+</div>
+
+<div id="brand">
+  <img id="logo" src="logo.png" alt="" onerror="this.style.display='none'">
+  <div id="custom"></div>
+</div>
+
+<script>
+/* ================= impostazioni (modificabili da Wallpaper Engine) ================= */
+const S = {
+  rain:true, rainDensity:55, rainSpeed:55, rainAngle:12, splashes:true,
+  neon:70, flicker:true, beacons:true, lightning:false,
+  parallax:true, scanlines:true, quality:'normal', fps:30,
+  clock:true, h24:true, seconds:true, date:true, clockPos:'bl', tag:'SYS://ONLINE',
+  custom:'', logo:true, logoFile:'',
+  music:true, musicFile:'', musicVol:40, musicPause:true, musicWhenPaused:true,
+  accent:[255,46,136]
+};
+const A2=[64,230,255];        // ciano delle insegne
+const $=id=>document.getElementById(id);
+
+/* ---------- immagini ---------- */
+const BG=new Image(), FG=new Image();
+const FG_BOX={x:.33067,y:.04948,w:.32758,h:.95052};   // posizione del ritaglio di Talia nell'immagine
+let ready=0;
+BG.onload=FG.onload=()=>{ if(++ready===2) rebuild(); };
+BG.src='bg.jpg'; FG.src='fg.webp';
+
+/* ---------- geometria ---------- */
+const cv=$('scene'), ctx=cv.getContext('2d',{alpha:false});
+let vw=0,vh=0,res=1, fitW=0,fitH=0, sw=0,sh=0, mx=0,my=0, px=0,py=0;
+const IMG_R=2560/1429, PAR=.018;
+function stageScale(){ return S.parallax?1.04:1; }
+function resolution(){
+  const d=window.devicePixelRatio||1;
+  return S.quality==='high'?Math.min(2,d):S.quality==='low'?Math.min(1,d)*.7:Math.min(1,d);
+}
+// angolo in alto a sinistra della scena sullo schermo (px CSS), con parallasse
+function origin(){ return [vw/2-sw/2-px*fitW*PAR, vh/2-sh/2-py*fitH*PAR]; }
+function fit(){
+  vw=innerWidth; vh=innerHeight; res=resolution();
+  if(vw/vh>IMG_R){fitW=vw;fitH=vw/IMG_R}else{fitH=vh;fitW=vh*IMG_R}
+  sw=fitW*stageScale(); sh=fitH*stageScale();
+  cv.width=Math.round(vw*res); cv.height=Math.round(vh*res);
+  buildDrops(); rebuild();
+}
+addEventListener('mousemove',e=>{mx=e.clientX/innerWidth-.5; my=e.clientY/innerHeight-.5});
+
+/* ---------- sprite pre-calcolati (si creano una volta, poi si copiano e basta) ---------- */
+let SP={};
+function mk(w,h){ const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*res)); c.height=Math.max(1,Math.round(h*res));
+  const g=c.getContext('2d'); g.scale(res,res); return [c,g,w,h]; }
+function radial(w,h,stops){
+  const [c,g]=mk(w,h); g.setTransform(c.width/2,0,0,c.height/2,c.width/2,c.height/2);
+  const gr=g.createRadialGradient(0,0,0,0,0,1); stops.forEach(([p,col])=>gr.addColorStop(p,col));
+  g.fillStyle=gr; g.fillRect(-1,-1,2,2); return {c,w,h};
+}
+function glowRect(w,h,fill,glow,blur){
+  const pad=blur*2.2, [c,g]=mk(w+pad*2,h+pad*2);
+  g.shadowColor=glow; g.shadowBlur=blur*res; g.fillStyle=fill;
+  g.fillRect(pad,pad,w,h); g.shadowBlur=blur*res*.5; g.fillRect(pad,pad,w,h);
+  return {c,w:w+pad*2,h:h+pad*2};
+}
+const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function rebuild(){
+  if(ready<2||!sw) return;
+  const AC=S.accent, k=sw/1920;
+  // immagini già scalate alla dimensione esatta di disegno
+  { const [c,g]=mk(sw,sh); g.drawImage(BG,0,0,sw,sh); SP.bg={c,w:sw,h:sh}; }
+  { const w=FG_BOX.w*sw,h=FG_BOX.h*sh,[c,g]=mk(w,h); g.drawImage(FG,0,0,w,h); SP.fg={c,w,h}; }
+  // nebbia (a mezza risoluzione, tanto è morbida)
+  { const w=sw*1.2,h=sh*1.2, c=document.createElement('canvas'); c.width=Math.round(w*res/2); c.height=Math.round(h*res/2);
+    const g=c.getContext('2d');
+    [[.30,.70,.40,.25,'rgba(120,60,140,.18)'],[.75,.60,.35,.20,'rgba(60,80,150,.14)']].forEach(([x,y,rx,ry,col])=>{
+      g.save(); g.setTransform(rx*c.width,0,0,ry*c.height,x*c.width,y*c.height);
+      const gr=g.createRadialGradient(0,0,0,0,0,1); gr.addColorStop(0,col); gr.addColorStop(.7,'rgba(0,0,0,0)');
+      g.fillStyle=gr; g.fillRect(-1,-1,2,2); g.restore(); });
+    SP.bg.c.getContext('2d').drawImage(c,-sw*.1*res,-sh*.1*res,w*res,h*res); }
+  // tubo neon
+  SP.glow =radial(.09*sw,.88*sh,[[0,rgba(AC,.55)],[.4,rgba(AC,.18)],[.72,rgba(AC,0)]]);
+  SP.spill=radial(.46*sw,.90*sh,[[0,rgba(AC,.22)],[.7,rgba(AC,0)]]);
+  SP.dim  =radial(.16*sw,.92*sh,[[0,'rgba(8,4,16,.92)'],[.45,'rgba(8,4,16,.55)'],[.75,'rgba(8,4,16,0)']]);
+  { const w=Math.max(.0075*sw,6),h=.85*sh,[c,g]=mk(w,h); const gr=g.createLinearGradient(0,0,w,0);
+    [[0,'rgba(255,190,220,0)'],[.3,'rgba(255,190,220,.75)'],[.5,'#fff'],[.7,'rgba(255,190,220,.75)'],[1,'rgba(255,190,220,0)']].forEach(([p,col])=>gr.addColorStop(p,col));
+    g.fillStyle=gr; g.fillRect(0,0,w,h); SP.core={c,w,h}; }
+  { const w=.46*sw, top=-.02*sh, h=1.07*sh, [c,g]=mk(w,h); g.globalCompositeOperation='lighter';
+    const lay=(sp,y,a)=>{ g.globalAlpha=a; g.drawImage(sp.c,(w-sp.w)/2,y-top,sp.w,sp.h); };
+    lay(SP.spill,.15*sh,.95); lay(SP.glow,-.02*sh,.85); lay(SP.core,0,.9);
+    SP.bar={c,w,h}; }
+  { const w=.06*sw,h=.20*sh,[c,g]=mk(w,h); let gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0,rgba(AC,.55)); gr.addColorStop(.6,rgba(AC,.15)); gr.addColorStop(1,rgba(AC,0));
+    g.fillStyle=gr; g.fillRect(0,0,w,h);
+    g.globalCompositeOperation='destination-in'; gr=g.createLinearGradient(0,0,w,0);
+    gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(.5,'#000'); gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=gr; g.fillRect(0,0,w,h); SP.puddle={c,w,h}; }
+  SP.pulse=radial(.024*sw,.16*sh,[[0,'#fff'],[.22,'rgba(255,175,215,.9)'],[.5,rgba(AC,.5)],[.75,rgba(AC,0)]]);
+  // insegne, luci, occhio
+  SP.signA=glowRect(.022*sw,.038*sh,'rgba(255,120,150,.85)','rgba(255,60,110,.9)',18*k);
+  SP.signB=glowRect(.025*sw,.031*sh,rgba(A2,.75),rgba(A2,.8),20*k);
+  SP.signC=glowRect(.0045*sw,.215*sh,rgba(A2,.6),rgba(A2,.7),14*k);
+  SP.signD=glowRect(.023*sw,.012*sh,rgba(A2,.8),rgba(A2,.8),16*k);
+  { const r=.00225*sw,[c,g]=mk(r*10,r*10); g.shadowColor='rgba(255,30,60,1)'; g.shadowBlur=10*k*res; g.fillStyle='#ff2a3c';
+    g.beginPath(); g.arc(r*5,r*5,r,0,7); g.fill(); g.fill(); SP.beacon={c,w:r*10,h:r*10}; }
+  SP.eye=radial(.016*sw,.016*sw,[[0,rgba(A2,.9)],[.4,rgba(A2,.25)],[.7,rgba(A2,0)]]);
+}
+
+/* ---------- disegno di uno sprite centrato su un punto della scena ---------- */
+let OX=0,OY=0;
+function put(sp,fx,fy,alpha,anchorTop){
+  if(!sp||alpha<=.003) return;
+  ctx.globalAlpha=Math.min(1,alpha);
+  const x=OX+fx*sw-sp.w/2, y=anchorTop? OY+fy*sh : OY+fy*sh-sp.h/2;
+  ctx.drawImage(sp.c,x,y,sp.w,sp.h);
+}
+
+/* ---------- pioggia (3 strati, disegnata a blocchi) ---------- */
+const LAYERS=[
+  {share:.45, len:[10,18], sp:.65, w:.8, a:.22},
+  {share:.38, len:[20,34], sp:.95, w:1.3, a:.38},
+  {share:.17, len:[38,62], sp:1.35, w:2.1, a:.55}
+];
+let drops=[], splashes=[];
+function buildDrops(){
+  const n=Math.round(innerWidth*innerHeight/1e6*S.rainDensity*11);
+  drops=[];
+  for(let i=0;i<n;i++){
+    const r=Math.random(); const L=r<LAYERS[0].share?0:r<LAYERS[0].share+LAYERS[1].share?1:2;
+    drops.push(newDrop(L,true));
+  }
+}
+function newDrop(L,anyY){
+  const c=LAYERS[L], W=innerWidth, H=innerHeight;
+  return {L, x:Math.random()*W*1.4-W*.2, y:anyY?Math.random()*H:-Math.random()*H*.3-20,
+          len:c.len[0]+Math.random()*(c.len[1]-c.len[0]), v:c.sp*(.85+Math.random()*.3)};
+}
+function drawRain(dt){
+  if(!S.rain) return;
+  const W=vw,H=vh, barX=OX+.3517*sw;
+  const ang=S.rainAngle*Math.PI/180, sx=Math.sin(ang), cy=Math.cos(ang);
+  const base=(S.rainSpeed/50)*1400, AC=S.accent;
+  const P=[new Path2D(),new Path2D(),new Path2D()], Q=[new Path2D(),new Path2D(),new Path2D()];
+  for(const p of drops){
+    const v=base*p.v*dt; p.x+=sx*v; p.y+=cy*v;
+    if(p.y-cy*p.len>H){ Object.assign(p,newDrop(p.L,false)); continue; }
+    if(p.x>W+60) p.x-=W*1.4; else if(p.x<-60) p.x+=W*1.4;
+    const path=Math.abs(p.x-barX)<W*.07?Q[p.L]:P[p.L];
+    path.moveTo(p.x,p.y); path.lineTo(p.x-sx*p.len,p.y-cy*p.len);
+  }
+  ctx.globalAlpha=1; ctx.lineCap='round';
+  for(let L=0;L<3;L++){
+    const c=LAYERS[L]; ctx.lineWidth=c.w;
+    ctx.strokeStyle=`rgba(215,222,255,${c.a})`; ctx.stroke(P[L]);
+    ctx.strokeStyle=`rgba(${Math.min(255,AC[0]+60)},${Math.min(255,AC[1]+120)},${Math.min(255,AC[2]+90)},${Math.min(1,c.a*1.6)})`; ctx.stroke(Q[L]);
+  }
+  ctx.lineWidth=1.1;
+  for(let i=splashes.length-1;i>=0;i--){
+    const s=splashes[i]; s.t+=dt*3;
+    if(s.t>1){splashes.splice(i,1);continue}
+    const a=1-s.t, x=OX+s.fx*sw, y=OY+s.fy*sh;
+    ctx.strokeStyle=`rgba(230,215,255,${.55*a})`;
+    ctx.beginPath(); ctx.ellipse(x,y,s.s*(.4+s.t)*2.2,s.s*(.4+s.t)*.5,0,Math.PI,2*Math.PI); ctx.stroke();
+    ctx.fillStyle=`rgba(235,225,255,${.5*a})`;
+    const hop=Math.sin(s.t*Math.PI)*s.s*2.2;
+    ctx.fillRect(x-s.s*1.6*s.t,y-hop,1.2,1.2); ctx.fillRect(x+s.s*1.4*s.t,y-hop*.8,1.2,1.2);
+  }
+}
+/* superfici dove la pioggia rimbalza (frazioni dell'immagine) */
+const SURF=[
+  {t:'area', x0:.10, x1:.34, y0:.785, y1:.83,  w:3},
+  {t:'area', x0:.70, x1:1.0, y0:.90,  y1:.995, w:4},
+  {t:'line', x0:.69, y0:.787, x1:1.0, y1:.718, w:2},
+  {t:'line', x0:0,   y0:.885, x1:.34, y1:.855, w:2},
+  {t:'line', x0:.17, y0:.81,  x1:.23, y1:.81,  w:.5}
+];
+const SURF_W=SURF.reduce((a,z)=>a+z.w,0);
+let splashAcc=0;
+function spawnSplashes(dt){
+  if(!S.rain||!S.splashes) return;
+  splashAcc+=dt*S.rainDensity*1.6*(S.rainSpeed/55);
+  while(splashAcc>=1){
+    splashAcc--;
+    let r=Math.random()*SURF_W, z=SURF[0];
+    for(const q of SURF){ if((r-=q.w)<=0){z=q;break} }
+    const u=Math.random();
+    const fx=z.x0+(z.x1-z.x0)*u;
+    const fy=z.t==='area'? z.y0+(z.y1-z.y0)*Math.random() : z.y0+(z.y1-z.y0)*u;
+    const depth=Math.max(.35,(fy-.7)/.3);
+    splashes.push({fx,fy,t:0,s:(1.5+Math.random()*2.5)*depth*(vh/1080)*1.6});
+  }
+}
+
+/* ---------- neon: respiro, sfarfallio ---------- */
+const flick={bar:{off:0,next:2}, A:{off:0,next:1}, B:{off:0,next:3}, D:{off:0,next:5}};
+function flickerStep(f,t,dt,rate){
+  if(!S.flicker){f.off=0;return 1}
+  if(t>f.next){
+    if(f.off<=0) f.off=.06+Math.random()*.25;
+    f.next=t+(Math.random()<.4 ? .08+Math.random()*.2 : rate*(.6+Math.random()));
+  }
+  if(f.off>0){f.off-=dt; return Math.random()<.6?0:.45}
+  return 1;
+}
+const pulses=[{sp:.28,ph:0,dir:1},{sp:.19,ph:.5,dir:-1}];
+const BEACONS=[[.164,.025],[.245,.155],[.698,.07],[.656,.42],[.663,.486],[.716,.422]]
+  .map(([x,y])=>({x,y,ph:Math.random()*6,sp:.6+Math.random()*.9}));
+
+/* ---------- colonna sonora in loop ---------- */
+const mus=$('music');
+let musSrc='', otherPlaying=false, musLevel=0, paused=false;
+function musicTarget(){ return (S.music && !(paused && !S.musicWhenPaused) && !(S.musicPause && otherPlaying)) ? S.musicVol/100 : 0; }
+function setMusicSource(){
+  const src=S.musicFile ? 'file:///'+decodeURIComponent(S.musicFile) : 'music.mp3';
+  if(src!==musSrc){ musSrc=src; mus.src=src; }
+}
+function tryPlay(){ if(mus.paused && musicTarget()>0){ const p=mus.play(); if(p&&p.catch) p.catch(()=>{}); } }
+addEventListener('mousedown',tryPlay);
+mus.addEventListener('error',()=>{});
+function updateMusic(dt){
+  const target=musicTarget();
+  musLevel+=(target-musLevel)*Math.min(1,dt*(target>musLevel?.8:2.5));
+  if(Math.abs(target-musLevel)<.002) musLevel=target;
+  mus.volume=Math.max(0,Math.min(1,musLevel));
+  if(target>0) tryPlay(); else if(musLevel<.003 && !mus.paused) mus.pause();
+}
+let musLast=performance.now();
+setInterval(()=>{ const n=performance.now(); updateMusic(Math.min(.5,(n-musLast)/1000)); musLast=n; },100);
+// prova a partire appena possibile, senza aspettare un clic
+['pointerdown','keydown','focus'].forEach(ev=>addEventListener(ev,tryPlay));
+if(window.wallpaperRegisterMediaPlaybackListener){
+  window.wallpaperRegisterMediaPlaybackListener(e=>{
+    const PLAYING=(window.wallpaperMediaIntegration&&window.wallpaperMediaIntegration.PLAYBACK_PLAYING)||1;
+    otherPlaying=e.state===PLAYING;
+  });
+}
+
+/* ---------- orologio ---------- */
+const GIORNI=['DOMENICA','LUNEDÌ','MARTEDÌ','MERCOLEDÌ','GIOVEDÌ','VENERDÌ','SABATO'];
+const MESI=['GEN','FEB','MAR','APR','MAG','GIU','LUG','AGO','SET','OTT','NOV','DIC'];
+const pad=n=>String(n).padStart(2,'0');
+const timeEl=$('time');
+function updateClock(){
+  const hud=$('hud'); hud.style.display=S.clock?'block':'none'; hud.className=S.clockPos;
+  const d=new Date(); let h=d.getHours(), suf='';
+  if(!S.h24){suf=h>=12?' PM':' AM'; h=h%12||12}
+  timeEl.innerHTML=pad(h)+':'+pad(d.getMinutes())+(S.seconds?`<span class="sec">${pad(d.getSeconds())}</span>`:'')+(suf?`<span class="sec">${suf}</span>`:'');
+  $('date').style.display=S.date?'block':'none';
+  $('date').textContent=`${GIORNI[d.getDay()]} · ${pad(d.getDate())} ${MESI[d.getMonth()]} ${d.getFullYear()}`;
+  $('tag').textContent=S.tag; $('tag').style.display=S.tag?'block':'none';
+  $('custom').textContent=S.custom; $('custom').style.display=S.custom?'block':'none';
+  $('brand').className=(S.clock&&S.clockPos==='br')?'left':'';
+  const lg=$('logo');
+  if(!S.logo){ lg.style.display='none'; }
+  else { const src=S.logoFile?'file:///'+decodeURIComponent(S.logoFile):'logo.png';
+    if(lg.dataset.src!==src){ lg.dataset.src=src; lg.style.display=''; lg.src=src; } }
+}
+setInterval(updateClock,1000);
+let glitchNext=4;
+
+/* ---------- loop con limite di FPS ---------- */
+let last=performance.now()/1000, flashT=0, nextBolt=8;
+function frame(now){
+  requestAnimationFrame(frame);
+  if(paused) { last=now/1000; return; }
+  const t=now/1000; let dt=t-last;
+  if(dt<1/S.fps-.002) return;            // salta i fotogrammi oltre il limite
+  last=t; dt=Math.min(.1,dt);
+  if(ready<2||!SP.bg){ ctx.fillStyle='#07060c'; ctx.fillRect(0,0,cv.width,cv.height); return; }
+
+  const k=S.neon/70;
+  const tx=S.parallax?mx:0, ty=S.parallax?my:0;
+  px+=(tx-px)*Math.min(1,dt*3); py+=(ty-py)*Math.min(1,dt*3);
+  [OX,OY]=origin();
+
+  ctx.setTransform(res,0,0,res,0,0);
+  ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1;
+  ctx.drawImage(SP.bg.c,OX,OY,sw,sh);
+
+
+  // tubo neon
+  const breathe=.72+.28*Math.sin(t*1.8)+.06*Math.sin(t*9.7);
+  const fb=flickerStep(flick.bar,t,dt,4);
+  const bar=Math.min(1.7,breathe*fb*k);
+  if(fb<1) put(SP.dim,.3517,-.02,1-fb,true);
+  ctx.globalCompositeOperation='screen';
+  put(SP.bar,.3517,-.02,bar,true);
+  // riflesso a terra che ondeggia
+  { const sp=SP.puddle, a=bar*.6*(.75+.25*Math.sin(t*3.1));
+    if(a>.003){ ctx.save(); ctx.globalAlpha=Math.min(1,a);
+      ctx.translate(OX+.3517*sw, OY+.80*sh+sp.h/2);
+      ctx.transform(1,0,Math.tan(Math.sin(t*2.3)*5*Math.PI/180),1,0,0); ctx.scale(1+.2*Math.sin(t*4.7),1);
+      ctx.drawImage(sp.c,-sp.w/2,-sp.h/2,sp.w,sp.h); ctx.restore(); } }
+  for(const p of pulses){
+    let u=(t*p.sp+p.ph)%1; if(p.dir<0) u=1-u;
+    put(SP.pulse,.3517,u*.85,Math.sin(u*Math.PI)*Math.min(1,bar)*fb);
+  }
+  // insegne e luci dei palazzi
+  put(SP.signA,.171,.355,.6*k*flickerStep(flick.A,t,dt,3));
+  put(SP.signB,.2535,.4845,(.5+.15*Math.sin(t*2))*k*flickerStep(flick.B,t,dt,5));
+  put(SP.signC,.22125,.4575,(.45+.15*Math.sin(t*1.3+1))*k);
+  put(SP.signD,.9375,.23,.6*k*flickerStep(flick.D,t,dt,6));
+  if(S.beacons) for(const b of BEACONS){ const v=Math.max(0,Math.sin(t*b.sp*2+b.ph)); put(SP.beacon,b.x,b.y,v*v*k); }
+
+  // Talia davanti alle luci
+  ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1;
+  ctx.drawImage(SP.fg.c,OX+FG_BOX.x*sw,OY+FG_BOX.y*sh,SP.fg.w,SP.fg.h);
+  ctx.globalCompositeOperation='screen';
+  put(SP.eye,.4915,.258,(.35+.25*Math.sin(t*1.1))*k);
+
+  // pioggia
+  ctx.globalCompositeOperation='source-over';
+  spawnSplashes(dt); drawRain(dt);
+
+  // lampi
+  if(S.lightning){
+    if(t>nextBolt){flashT=1; nextBolt=t+10+Math.random()*25}
+    if(flashT>0){ flashT-=dt*2.2; ctx.globalCompositeOperation='screen';
+      ctx.globalAlpha=Math.max(0,flashT)*(Math.random()<.6?.3:.1); ctx.fillStyle='#d9e6ff'; ctx.fillRect(0,0,vw,vh); }
+  }
+  ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
+
+  if(t>glitchNext){ timeEl.classList.add('glitch');
+    timeEl.style.transform=`translateX(${(Math.random()-.5)*6}px)`;
+    setTimeout(()=>{timeEl.classList.remove('glitch');timeEl.style.transform=''},90+Math.random()*120);
+    glitchNext=t+3+Math.random()*7 }
+
+}
+
+/* ---------- Wallpaper Engine ---------- */
+function setAccent(c){ S.accent=c; document.documentElement.style.setProperty('--accent',c.join(',')); rebuild(); }
+window.wallpaperPropertyListener={
+  applyUserProperties(p){
+    const v=(key,f)=>{ if(p[key]) f(p[key].value) };
+    let refit=false;
+    v('rain',x=>S.rain=x); v('raindensity',x=>{S.rainDensity=x;buildDrops()});
+    v('rainspeed',x=>S.rainSpeed=x); v('rainangle',x=>S.rainAngle=x); v('splashes',x=>S.splashes=x);
+    v('neonintensity',x=>S.neon=x); v('flicker',x=>S.flicker=x); v('beacons',x=>S.beacons=x);
+    v('lightning',x=>S.lightning=x); v('parallax',x=>{S.parallax=x;refit=true});
+    v('quality',x=>{S.quality=x;refit=true});
+    v('scanlines',x=>$('scan').style.display=x?'block':'none');
+    v('showclock',x=>S.clock=x); v('format24',x=>S.h24=x); v('showseconds',x=>S.seconds=x);
+    v('showdate',x=>S.date=x); v('clockposition',x=>S.clockPos=x);
+    v('tagtext',x=>S.tag=x); v('customtext',x=>S.custom=x);
+    v('showlogo',x=>S.logo=x); v('logofile',x=>{S.logoFile=x||''});
+    v('music',x=>S.music=x); v('musicvolume',x=>S.musicVol=x); v('musicpause',x=>S.musicPause=x);
+    v('musicfile',x=>{S.musicFile=x||''; setMusicSource()});
+    v('musicwhenpaused',x=>S.musicWhenPaused=x);
+    v('accentcolor',x=>setAccent(x.split(' ').map(n=>Math.round(parseFloat(n)*255))));
+    if(refit) fit();
+    updateClock();
+  },
+  applyGeneralProperties(p){ if(p.fps) S.fps=Math.max(10,Math.min(144,p.fps)); },
+  setPaused(isPaused){ paused=isPaused; }
+};
+document.addEventListener('visibilitychange',()=>{ paused=document.hidden; });
+
+addEventListener('resize',fit);
+fit(); updateClock(); setMusicSource(); tryPlay(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
