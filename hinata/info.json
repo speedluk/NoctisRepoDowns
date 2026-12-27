@@ -1,0 +1,31 @@
+{
+  "title": "Hinata Hyuga.",
+  "type": "scene",
+  "source": "workshop",
+  "workshopId": "3860067499",
+  "workshopUrl": "https://steamcommunity.com/sharedfiles/filedetails/?id=3860067499",
+  "description": "Image Credit: freiart_mjr\nMasashi Kishimoto",
+  "tags": [
+    "Anime"
+  ],
+  "contentRating": "Everyone",
+  "sceneSize": "3840x2160",
+  "userProperties": 1,
+  "packedAt": "2026-12-21T10:38:03.127Z",
+  "files": {
+    "scene.pkg": 3390499,
+    "project.json": 520,
+    "original-preview.gif": 825473,
+    "preview.mp4": 830400,
+    "thumbnail.jpg": 81400,
+    "thumbnail_small.jpg": 8231
+  },
+  "permission": {
+    "granted": false,
+    "creator": "",
+    "contact": "",
+    "date": "",
+    "proof": "",
+    "notes": ""
+  }
+}
